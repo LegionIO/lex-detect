@@ -4,7 +4,7 @@ module Legion
   module Extensions
     module Detect
       module Actor
-        class ObserverTick < Legion::Extensions::Actors::Every # rubocop:disable Legion/Extension/EveryActorRequiresTime
+        class ObserverTick < Legion::Extensions::Actors::Every
           def runner_class
             self.class
           end
@@ -15,7 +15,7 @@ module Legion
           def check_subtask? = false
           def generate_task? = false
 
-          def action(**_opts)
+          def action(**)
             observer = Object.new.extend(Runners::TaskObserver)
             observer.observe(since: @last_tick || (Time.now - 60))
           ensure

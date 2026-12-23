@@ -9,12 +9,18 @@ on:
 jobs:
   ci:
     uses: LegionIO/.github/.github/workflows/ci.yml@main
+    with:
+      companion-gems: >-
+        ${{ github.event_name == 'pull_request' && '{"lex-agentic-memory":{"repository":"LegionIO/lex-agentic-memory","ref":"004ca22ad2d79eea75eb0ed8ee13ce703352079b"}}' || '{}' }}
 
   excluded-files:
     uses: LegionIO/.github/.github/workflows/excluded-files.yml@main
 
   security:
     uses: LegionIO/.github/.github/workflows/security-scan.yml@main
+    with:
+      companion-gems: >-
+        ${{ github.event_name == 'pull_request' && '{"lex-agentic-memory":{"repository":"LegionIO/lex-agentic-memory","ref":"004ca22ad2d79eea75eb0ed8ee13ce703352079b"}}' || '{}' }}
 
   version-changelog:
     uses: LegionIO/.github/.github/workflows/version-changelog.yml@main

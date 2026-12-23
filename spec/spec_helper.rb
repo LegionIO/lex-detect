@@ -24,7 +24,7 @@ module Legion
 
     module Actors
       class Once
-        def initialize(**_opts); end
+        def initialize(**); end
 
         def runner_class
           self.class
@@ -32,7 +32,7 @@ module Legion
       end
 
       class Every
-        def initialize(**_opts); end
+        def initialize(**); end
 
         def runner_class
           self.class

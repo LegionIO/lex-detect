@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.7] - 2026-12-23
+
+### Fixed
+- FullScan and DeltaScan now report catalog additions, changes and removals to the active agent's local Memory store. Each report carries only catalog names, extension IDs and installation status.
+- An agent-specific SQLite checkpoint prevents repeated scans and restarts from duplicating history. Set `extensions.detect.memory_traces` to `false` to disable these reports.
+
 ## [0.2.6] - 2026-05-29
 
 ### Added

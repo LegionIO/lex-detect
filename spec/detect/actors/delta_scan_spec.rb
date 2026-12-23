@@ -7,7 +7,7 @@ unless defined?(Legion::Extensions::Actors::Every)
     module Extensions
       module Actors
         class Every
-          def initialize(**_opts); end
+          def initialize(**); end
 
           def enabled? = true
 
@@ -33,8 +33,6 @@ RSpec.describe Legion::Extensions::Detect::Actor::DeltaScan do
                                                                                 { name: 'Redis', extensions: ['lex-redis'], matched_signals: ['port:6379'],
 installed: {} }
                                                                               ])
-      allow(actor).to receive(:last_scan_results).and_return([])
-
       results = actor.action
       expect(results).to be_a(Hash)
       expect(results[:added]).to be_an(Array)

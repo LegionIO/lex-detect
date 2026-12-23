@@ -17,8 +17,8 @@ require 'legion/extensions/detect'
 
 # Full scan — returns array of detection results
 results = Legion::Extensions::Detect.scan
-# => [{ name: 'Claude', extensions: ['lex-claude'],
-#        matched_signals: ['app:Claude.app'], installed: { 'lex-claude' => true } }, ...]
+# => [{ name: 'Claude', extensions: ['lex-llm-anthropic'],
+#        matched_signals: ['app:Claude.app'], installed: { 'lex-llm-anthropic' => true } }, ...]
 
 # Just the missing gems
 missing = Legion::Extensions::Detect.missing
@@ -35,13 +35,35 @@ Legion::Extensions::Detect.install_missing!(dry_run: true)
 Legion::Extensions::Detect.catalog
 ```
 
+## Local environment changes
+
+The host runs `FullScan` at startup and `DeltaScan` every five minutes by default.
+The first returns all results. The second returns `added` and `removed` by
+catalog name. Calling `Detect.scan` directly only reads the environment.
+
+When the host binds Memory to an active local agent, the actors also report
+catalog additions, installation changes and removals in a single sensory trace
+tagged `detect` and `environment`. Reports contain catalog names, extension IDs,
+installed IDs and a revision. They exclude paths, matched signals, environment
+values and human identities. These observations describe the machine and
+cannot serve as human feedback.
+
+Detect keeps a checkpoint per agent in local SQLite alongside its existing
+scan results. An unchanged scan after restart adds no trace. A failed write
+leaves the previous checkpoint in place so the next scan can retry. Without
+local SQLite or a Memory client with an active `Trace.bound_agent_id`, the
+actors still return scan results and skip Memory delivery.
+
+To disable trace delivery while keeping inventory scans, set
+`extensions.detect.memory_traces` to `false` in the host settings.
+
 ## Detection Catalog
 
 | Name | Extensions | Signal Types |
 |------|-----------|-------------|
-| Claude | lex-claude | app, brew_cask, env |
-| OpenAI | lex-openai | app, brew_cask, env |
-| Ollama | lex-openai | brew_formula, port |
+| Claude | lex-llm-anthropic | app, brew_cask, brew_formula, env |
+| OpenAI | lex-llm-openai | app, brew_cask, env |
+| Ollama | lex-llm-ollama | brew_formula, port |
 | Slack | lex-slack | app, brew_cask |
 | Microsoft Teams | lex-microsoft_teams | app, brew_cask |
 | Todoist | lex-todoist | app, brew_cask |
