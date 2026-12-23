@@ -1,18 +1,24 @@
 # frozen_string_literal: true
 
 require 'legion/extensions/detect/helpers/scan_history'
+require 'legion/settings/helper'
 
 module Legion
   module Extensions
     module Detect
       module Actor
         class DeltaScan < Legion::Extensions::Actors::Every
+          include Legion::Settings::Helper
+
           def runner_class
             self.class
           end
 
           def time
-            settings_interval || 300
+            seconds = settings[:delta_interval]
+            return seconds if (seconds.is_a?(Integer) || seconds.is_a?(Float)) && seconds.positive? && seconds.to_f.finite?
+
+            raise ArgumentError, 'extensions.detect.delta_interval must be a finite positive number of seconds'
           end
 
           def run_now?
@@ -33,17 +39,7 @@ module Legion
 
           def action(**)
             results = Legion::Extensions::Detect::Scanner.scan
-            Legion::Extensions::Detect::Helpers::ScanHistory.record(results: results, full: false)
-          end
-
-          private
-
-          def settings_interval
-            return nil unless defined?(Legion::Settings)
-
-            Legion::Settings.dig(:extensions, :'lex-detect', :delta_interval)
-          rescue StandardError => _e
-            nil
+            Legion::Extensions::Detect::Helpers::ScanHistory.record(results: results)
           end
         end
       end

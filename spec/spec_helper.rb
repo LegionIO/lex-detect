@@ -50,6 +50,9 @@ RSpec.configure do |config|
   config.expect_with(:rspec) { |c| c.syntax = :expect }
 
   config.before do
+    # These tests use inert actor bases. The host supplies the same values
+    # through Core.build_settings before it starts any actors.
+    Legion::Settings[:extensions][:detect] = Legion::Extensions::Detect.default_settings
     Legion::Extensions::Detect::Scanner.reset!
   end
 end

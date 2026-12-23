@@ -37,9 +37,14 @@ Legion::Extensions::Detect.catalog
 
 ## Local environment changes
 
-The host runs `FullScan` at startup and `DeltaScan` every five minutes by default.
-The first returns all results. The second returns `added` and `removed` by
-catalog name. Calling `Detect.scan` directly only reads the environment.
+The host runs `FullScan` two seconds after startup and `DeltaScan` every five
+minutes by default. The first returns all results. The second returns `added`
+and `removed` by catalog name. Calling `Detect.scan` directly only reads the
+environment.
+
+Configure both timers in seconds with `extensions.detect.full_delay` and
+`extensions.detect.delta_interval`. Move any existing
+`extensions.lex-detect.delta_interval` setting to `extensions.detect.delta_interval`.
 
 When the host binds Memory to an active local agent, the actors also report
 catalog additions, installation changes and removals in a single sensory trace
@@ -49,8 +54,9 @@ values and human identities. These observations describe the machine and
 cannot serve as human feedback.
 
 Detect keeps a checkpoint per agent in local SQLite alongside its existing
-scan results. An unchanged scan after restart adds no trace. A failed write
-leaves the previous checkpoint in place so the next scan can retry. Without
+scan results. An unchanged scan after restart leaves inventory rows intact
+and adds no trace. A failed write leaves the previous checkpoint in place
+so the next scan can retry. Without
 local SQLite or a Memory client with an active `Trace.bound_agent_id`, the
 actors still return scan results and skip Memory delivery.
 

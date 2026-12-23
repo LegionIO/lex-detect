@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+require 'legion/settings'
 require 'legion/extensions/detect/catalog'
-require 'legion/extensions/detect/settings'
 require 'legion/data/helper'
 require 'legion/json/helper'
 
@@ -12,12 +13,13 @@ module Legion
         module EnvironmentChanges
           extend Legion::Data::Helper
           extend Legion::JSON::Helper
+          extend Legion::Logging::Helper
           extend Legion::Settings::Helper
 
           # Memory is an optional host plugin. Older clients can accept and
           # ignore agent_id, so require the live binding before any write.
           def self.record(database:, results:, **)
-            return unless settings[:memory_traces] == true && settings[:enabled] != false
+            return unless settings[:memory_traces] == true && settings[:enabled] == true
             return unless defined?(Legion::Extensions::Agentic::Memory::Trace.bound_agent_id)
             return unless defined?(Legion::Extensions::Agentic::Memory::Trace::Client)
             return if Legion::Extensions::Agentic::Memory.settings[:enabled] == false

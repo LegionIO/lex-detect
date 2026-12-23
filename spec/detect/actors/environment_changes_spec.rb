@@ -50,6 +50,35 @@ RSpec.describe 'Detect environment changes' do
     client.retrieve_by_type(type: :sensory, agent_id: agent).fetch(:traces).sort_by { |row| row.dig(:content_payload, :revision) }
   end
 
+  it 'reads both actor timers from the canonical extension settings' do
+    expect(full.delay).to eq(2.0)
+    expect(delta.time).to eq(300)
+    Legion::Settings.with_overlay(extensions: { detect: { full_delay: 0, delta_interval: 25 } }) do
+      expect(full.delay).to eq(0)
+      expect(delta.time).to eq(25)
+    end
+    Legion::Settings.with_overlay(extensions: { detect: { full_delay: -1, delta_interval: 0 } }) do
+      expect { full.delay }.to raise_error(ArgumentError, /full_delay/)
+      expect { delta.time }.to raise_error(ArgumentError, /delta_interval/)
+    end
+  end
+
+  it 'keeps unchanged inventory rows across both actor runs and an unrelated change' do
+    results << redis
+    full.action
+    rows = Legion::Data::Model::Local::Detect::Result.on(database: local.connection)
+    initial = rows.order(:id).all
+    results.reverse!
+    full.action
+    delta.action
+    expect(rows.order(:id).all).to eq(initial)
+    slack[:installed]['lex-slack'] = true
+    delta.action
+    expect(rows.first(name: 'Redis')).to eq(initial.last)
+    expect(rows.first(name: 'Slack')[:id]).to eq(initial.first[:id])
+    expect(rows.first(name: 'Slack')[:installed]).not_to eq(initial.first[:installed])
+  end
+
   it 'emits one scoped sensory observation containing only catalog data' do
     bind(agent: 'machine-a')
     results << redis
