@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+require 'legion/settings'
 require 'legion/extensions/detect/version'
 require 'legion/extensions/detect/catalog'
 require 'legion/extensions/detect/scanner'
@@ -11,9 +13,15 @@ require_relative 'detect/runners/cancel_task'
 module Legion
   module Extensions
     module Detect
+      extend Legion::Logging::Helper
+      extend Legion::Settings::Helper
       extend Legion::Extensions::Core if Legion::Extensions.const_defined?(:Core, false)
 
       class << self
+        def default_settings(**)
+          { enabled: true, full_delay: 2.0, delta_interval: 300, memory_traces: true }
+        end
+
         def data_required?
           false
         end

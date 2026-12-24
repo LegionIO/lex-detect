@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.2.7] - 2026-12-23
+
+### Added
+- A local goal can request a verification step for an exact catalog match with an installed integration. The bound agent's confirmed checkpoint supplies an opaque revision. The lookup runs no scan and grants no permission.
+
+### Fixed
+- FullScan and DeltaScan now report catalog additions, changes and removals to the active agent's local Memory store. Each report carries only catalog names, extension IDs and installation status.
+- An agent-specific SQLite checkpoint prevents repeated scans and restarts from duplicating history. Set `extensions.detect.memory_traces` to `false` to disable these reports.
+- Preserve unchanged inventory rows and read the scan timers from `extensions.detect.full_delay` and `extensions.detect.delta_interval`.
+
 ## [0.2.6] - 2026-05-29
 
 ### Added
