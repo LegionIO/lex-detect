@@ -50,6 +50,103 @@ RSpec.describe 'Detect environment changes' do
     client.retrieve_by_type(type: :sensory, agent_id: agent).fetch(:traces).sort_by { |row| row.dig(:content_payload, :revision) }
   end
 
+  describe 'local goal context' do
+    let(:reader) { Legion::Extensions::Detect::Helpers::EnvironmentChanges }
+    let(:query) { { agent_id: 'machine-a', topic: 'Slack' } }
+
+    before { bind(agent: query[:agent_id]) }
+
+    it 'suggests only a verification step and an opaque revision, never a preference or scan details' do
+      expect(reader.current_for_goal(**query)).to be_nil
+      full.action
+      expect(reader.current_for_goal(**query)).to be_nil
+
+      slack[:installed]['lex-slack'] = true
+      delta.action
+      result = reader.current_for_goal(**query, topic: 'sLaCk')
+      expect(result).to match(action: :verify_installation, revision: /\A[0-9a-f]{64}\z/)
+      expect(result).to be_frozen
+      expect(result[:revision]).to be_frozen
+      expect(reader.current_for_goal(**query, agent_id: 'machine-b')).to be_nil
+      expect(reader.current_for_goal(**query, topic: 'Redis')).to be_nil
+      expect(traces.length).to eq(2)
+    end
+
+    it 'rejects unrelated, partial or malformed topics before looking up a local connection' do
+      expect(reader).not_to receive(:local_data_connection)
+      expect(memory).not_to receive(:bound_agent_id)
+      [nil, :Slack, '', 'Slack task', 'lex-slack', 'slack/notes', "Slack\0", 'Slack'.encode('UTF-16')].each do |topic|
+        expect(reader.current_for_goal(**query, topic: topic)).to be_nil
+      end
+    end
+
+    it 'reads without scanning or recording, survives a restart and changes revision on reinstallation' do
+      results.replace([redis])
+      full.action
+      options = query.merge(topic: 'Redis')
+      first = reader.current_for_goal(**options)
+      expect(first).to include(action: :verify_installation)
+      delta.action
+      local.shutdown
+      expect(reader.current_for_goal(**options)).to be_nil
+      local.setup(database: @database)
+      bind(agent: 'machine-a')
+      expect(reader.current_for_goal(**options)).to eq(first)
+      expect(traces.size).to eq(1)
+
+      results.clear
+      delta.action
+      expect(reader.current_for_goal(**options)).to be_nil
+      results << redis
+      delta.action
+      expect(Legion::Extensions::Detect::Scanner).not_to receive(:scan)
+      expect(memory::Client).not_to receive(:new)
+      expect(reader.current_for_goal(**options).fetch(:revision)).not_to eq(first[:revision])
+    end
+
+    it 'respects both opt-outs and does not serve a checkpoint across a change of owner or connection' do
+      slack[:installed]['lex-slack'] = true
+      full.action
+      expect(reader.current_for_goal(**query)).to include(action: :verify_installation)
+      [{ detect: { enabled: false } }, { detect: { memory_traces: false } }, { agentic: { memory: { enabled: false } } }].each do |policy|
+        Legion::Settings.with_overlay(extensions: policy) { expect(reader.current_for_goal(**query)).to be_nil }
+      end
+      allow(memory).to receive(:bound_agent_id).and_return('machine-a', 'machine-b', 'machine-a')
+      expect(reader.current_for_goal(**query)).to be_nil
+      allow(reader).to receive(:local_data_connection).and_return(local.connection, Object.new)
+      expect(reader.current_for_goal(**query)).to be_nil
+    end
+
+    it 'does not rely on an unavailable or unbound optional Memory client' do
+      slack[:installed]['lex-slack'] = true
+      full.action
+      allow(memory).to receive(:bound_agent_id).and_return(nil)
+      expect(reader.current_for_goal(**query)).to be_nil
+      expect(reader.current_for_goal(**query, agent_id: nil)).to be_nil
+      hide_const('Legion::Extensions::Agentic::Memory')
+      expect(reader.current_for_goal(**query)).to be_nil
+    end
+
+    it 'ignores malformed, ambiguous and mismatched inventory and redacts parse errors' do
+      slack[:installed]['lex-slack'] = true
+      full.action
+      model = Legion::Data::Model::Local::Detect::MemoryCheckpoint.on(database: local.connection)
+      row = model.where(partition_id: 'machine-a')
+      item = { name: 'Slack', extensions: ['lex-slack'], installed: ['lex-slack'] }
+      invalid = [nil, {}, [[]], [item, item], [item.merge(installed: ['other'])], [item.merge(extensions: ['other'])], [item.merge(raw: 'signal')]]
+      invalid.each do |inventory|
+        row.update(inventory: Legion::JSON.dump(inventory))
+        expect(reader.current_for_goal(**query)).to be_nil
+      end
+      row.update(inventory: 'not-json-private-marker')
+      expect(reader).to receive(:handle_exception) do |error, **options|
+        expect(error.message).not_to include('private-marker')
+        expect(options).to include(level: :warn, operation: :detect_goal_context)
+      end
+      expect(reader.current_for_goal(**query)).to be_nil
+    end
+  end
+
   it 'reads both actor timers from the canonical extension settings' do
     expect(full.delay).to eq(2.0)
     expect(delta.time).to eq(300)

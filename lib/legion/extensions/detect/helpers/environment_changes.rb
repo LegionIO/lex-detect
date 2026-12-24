@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require 'digest/sha2'
 require 'legion/logging'
 require 'legion/settings'
 require 'legion/extensions/detect/catalog'
@@ -16,15 +17,32 @@ module Legion
           extend Legion::Logging::Helper
           extend Legion::Settings::Helper
 
-          # Memory is an optional host plugin. Older clients can accept and
-          # ignore agent_id, so require the live binding before any write.
-          def self.record(database:, results:, **)
-            return unless settings[:memory_traces] == true && settings[:enabled] == true
-            return unless defined?(Legion::Extensions::Agentic::Memory::Trace.bound_agent_id)
-            return unless defined?(Legion::Extensions::Agentic::Memory::Trace::Client)
-            return if Legion::Extensions::Agentic::Memory.settings[:enabled] == false
+          # A catalog observation can suggest a local check for an existing
+          # goal. It cannot grant access, start a scan or supply a preference.
+          def self.current_for_goal(agent_id:, topic:, **)
+            return unless topic.is_a?(String) && topic.ascii_only?
 
-            agent_id = Legion::Extensions::Agentic::Memory::Trace.bound_agent_id
+            rule = Legion::Extensions::Detect::CATALOG.find { |item| item[:name].casecmp?(topic) }
+            return unless rule && agent_id.is_a?(String) && !agent_id.empty? && agent_id == active_agent
+            return unless local_data_connected?
+
+            database = local_data_connection
+            return unless database
+
+            revision = goal_revision(database: database, agent_id: agent_id, rule: rule)
+            return unless revision && active_agent == agent_id && local_data_connected? && local_data_connection.equal?(database)
+
+            log.debug { 'action=detect_goal_context status=observed next_action=verify_installation' }
+            { action: :verify_installation, revision: revision.freeze }.freeze
+          rescue Sequel::Error, Legion::JSON::ParseError, IOError, SystemCallError => e
+            error = IOError.new('Unable to read the local Detect checkpoint')
+            error.set_backtrace(e.backtrace)
+            handle_exception(error, level: :warn, operation: :detect_goal_context, source_class: e.class.name)
+            nil
+          end
+
+          def self.record(database:, results:, **)
+            agent_id = active_agent
             return unless agent_id
 
             inventory = project(results: results)
@@ -48,6 +66,45 @@ module Legion
             end
           rescue Sequel::Error, Legion::JSON::ParseError, IOError, SystemCallError => e
             handle_exception(e, level: :warn, operation: :record_environment_change)
+          end
+
+          # Older Memory clients can accept and ignore agent_id. Require
+          # the optional plugin's active host binding before reading or writing.
+          def self.active_agent
+            return unless settings[:memory_traces] == true && settings[:enabled] == true
+            return unless defined?(Legion::Extensions::Agentic::Memory::Trace.bound_agent_id)
+            return unless defined?(Legion::Extensions::Agentic::Memory::Trace::Client)
+            return if Legion::Extensions::Agentic::Memory.settings[:enabled] == false
+
+            Legion::Extensions::Agentic::Memory::Trace.bound_agent_id
+          end
+
+          def self.goal_revision(database:, agent_id:, rule:)
+            require 'legion/extensions/detect/local_models/memory_checkpoint'
+            checkpoints = Legion::Data::Model::Local::Detect::MemoryCheckpoint.on(database: database)
+            row = checkpoints.select(:inventory, :revision).first(partition_id: agent_id)
+            return unless row && row[:revision].is_a?(Integer) && row[:revision].positive? && row[:inventory].is_a?(String)
+
+            item = installed_item(inventory: json_load(row[:inventory]), rule: rule)
+            return unless item
+
+            Digest::SHA256.hexdigest(json_dump([agent_id, row[:revision], rule[:name], item[:installed]]))
+          end
+
+          def self.installed_item(inventory:, rule:)
+            return unless inventory.is_a?(Array) && inventory.size.between?(1, Legion::Extensions::Detect::CATALOG.size)
+            return unless inventory.all?(Hash)
+
+            candidates = inventory.select { |row| row[:name] == rule[:name] }
+            return unless candidates.one?
+
+            item = candidates.first
+            return unless item.size == 3 && item[:extensions] == rule[:extensions]
+
+            installed = item[:installed]
+            return unless installed.is_a?(Array) && !installed.empty? && installed == (rule[:extensions] & installed)
+
+            item
           end
 
           # Construct every label from the catalog. Never copy signal strings,
@@ -89,7 +146,7 @@ module Legion
               local_data_connection.equal?(database) && Legion::Extensions::Agentic::Memory::Trace.bound_agent_id == agent_id
           end
 
-          private_class_method :project, :changes, :deliver
+          private_class_method :active_agent, :goal_revision, :installed_item, :project, :changes, :deliver
         end
       end
     end

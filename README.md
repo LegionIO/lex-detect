@@ -63,6 +63,23 @@ actors still return scan results and skip Memory delivery.
 To disable trace delivery while keeping inventory scans, set
 `extensions.detect.memory_traces` to `false` in the host settings.
 
+### Local goal verification
+
+For an existing goal, the host can call
+`Legion::Extensions::Detect::Helpers::EnvironmentChanges.current_for_goal(agent_id:, topic:)`.
+The topic must match a catalog name exactly, ignoring letter case. If the
+active agent's latest confirmed inventory lists at least one installed
+integration for that entry, the result contains `action: :verify_installation`
+and an opaque `revision`. A change to the agent's inventory changes the
+revision, including after removal and reinstallation.
+
+The lookup returns `nil` when a match is missing, the local store or Memory
+binding is unavailable, or either extension or trace delivery is disabled.
+It runs no scan, contacts no service and exposes no path, signal or user
+identity. Only the host can decide whether the proposed check is relevant
+and permitted. An observation cannot authorize a tool or establish a human
+preference.
+
 ## Detection Catalog
 
 | Name | Extensions | Signal Types |
