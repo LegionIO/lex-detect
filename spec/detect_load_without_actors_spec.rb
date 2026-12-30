@@ -33,12 +33,12 @@ RSpec.describe 'Legion::Extensions::Detect without Actors' do
     # Restore the Actors stub so subsequent spec files are unaffected.
     actors = Module.new
     once_class = Class.new do
-      def initialize(**_opts); end
+      def initialize(**); end
 
       def runner_class = self.class
     end
     every_class = Class.new do
-      def initialize(**_opts); end
+      def initialize(**); end
 
       def runner_class = self.class
     end

@@ -12,7 +12,7 @@ module Legion
     module Detect
       module Runners
         module TaskObserver
-          def observe(**_opts)
+          def observe(**)
             { alerts: [], observed: 0 }
           end
         end
